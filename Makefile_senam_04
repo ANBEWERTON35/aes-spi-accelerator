@@ -1,0 +1,79 @@
+# ==============================================================================
+#   Makefile - MiniSoC AES-128 + SPI Accelerator
+# ==============================================================================
+
+# Testbench ativo (altere para tb_semana_05 quando iniciar os testes do SPI)
+TOP_TB      = tb_semana_04
+TB_SRCS     = tb/$(TOP_TB).sv
+
+# Fontes RTL organizadas por subsistema
+AES_SRCS    = rtl/minisoc_aes/minisoc_aes_sbox.sv \
+              rtl/minisoc_aes/minisoc_aes_sub_bytes.sv \
+              rtl/minisoc_aes/minisoc_aes_shift_rows.sv \
+              rtl/minisoc_aes/minisoc_aes_mix_columns.sv \
+              rtl/minisoc_aes/minisoc_aes_add_round_key.sv \
+              rtl/minisoc_aes/minisoc_aes_inv_sbox.sv \
+              rtl/minisoc_aes/minisoc_aes_inv_sub_bytes.sv \
+              rtl/minisoc_aes/minisoc_aes_inv_shift_rows.sv \
+              rtl/minisoc_aes/minisoc_aes_inv_mix_columns.sv \
+              rtl/minisoc_aes/minisoc_aes_key_exp.sv \
+              rtl/minisoc_aes/minisoc_aes_dp.sv \
+              $(wildcard rtl/minisoc_aes/minisoc_aes_top.sv)
+
+SPI_SRCS    = $(wildcard rtl/minisoc_spi/*.sv)
+CDC_SRCS    = $(wildcard rtl/minisoc_cdc/*.sv)
+MEM_SRCS    = $(wildcard rtl/minisoc_mem/*.sv)
+PLL_SRCS    = $(wildcard rtl/minisoc_pll/*.sv)
+TOP_SRCS    = $(wildcard rtl/minisoc_top.sv)
+
+RTL_SRCS    = $(AES_SRCS) $(SPI_SRCS) $(CDC_SRCS) $(MEM_SRCS) $(PLL_SRCS) $(TOP_SRCS)
+
+# Ferramentas Synopsys
+VLOGAN      = vlogan
+VCS         = vcs
+VERDI       = verdi
+
+# Flags de compilação, lint e simulação
+VLOGAN_FLAGS = -full64 -sverilog -kdb +v2k
+VCS_FLAGS    = -full64 -debug_access+all -kdb -l vcs_compile.log
+LINT_FLAGS   = -full64 -sverilog +lint=all -l scripts/lint_$(TOP_TB).log
+SIM_EXEC     = ./simv
+
+.PHONY: all analyze compile run lint verdi clean
+
+# Alvo padrão: analisa, compila e executa a simulação
+all: analyze compile run
+
+# 1. Análise dos ficheiros SystemVerilog (vlogan)
+analyze:
+	@echo "=== [1/3] Análise de RTL e Testbench ($(TOP_TB)) ==="
+	$(VLOGAN) $(VLOGAN_FLAGS) $(RTL_SRCS)
+	$(VLOGAN) $(VLOGAN_FLAGS) $(TB_SRCS)
+
+# 2. Elaboração e Geração do Binário (vcs)
+compile:
+	@echo "=== [2/3] Elaboração com VCS ==="
+	$(VCS) $(VCS_FLAGS) $(TOP_TB) -o simv
+
+# 3. Execução da Simulação
+run:
+	@echo "=== [3/3] Executando simulação ($(TOP_TB)) ==="
+	$(SIM_EXEC) -l simv.log
+
+# 4. Verificação de Lint
+lint:
+	@echo "=== Executando verificação de Lint com VCS ==="
+	$(VCS) $(LINT_FLAGS) $(RTL_SRCS)
+
+# 5. Visualização no Verdi (Opcional)
+verdi:
+	@echo "=== A abrir o Verdi ==="
+	$(VERDI) -ssf novas.fsdb -noupdate &
+
+# Limpeza de ficheiros temporários
+clean:
+	@echo "=== Limpando arquivos de simulação ==="
+	rm -rf csrc simv simv.daidir ucli.key
+	rm -rf AN.DB work.lib++ 64
+	rm -rf novas.* verdiLog verdi_config_files
+	rm -rf *.log *.fsdb *.vcd
